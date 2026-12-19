@@ -12,6 +12,7 @@ import GoalsPage from './pages/GoalsPage'
 import ReportsPage from './pages/ReportsPage'
 import DistributionPage from './pages/DistributionPage'
 import { SavingsManager } from './pages/SavingsPage'
+import { CloudProvider } from './services/cloud'
 
 function AppContent() {
   const app = useAppController()
@@ -29,4 +30,4 @@ function AppContent() {
   </AppLayout>
 }
 
-export default function App() { return <AlertProvider><AppContent/></AlertProvider> }
+export default function App() { return <CloudProvider><AlertProvider><AppContent/></AlertProvider></CloudProvider> }

@@ -1,0 +1,34 @@
+{
+	"$schema": "./node_modules/wrangler/config-schema.json",
+	"name": "g-finance",
+	"main": "worker/index.js",
+	"compatibility_date": "2026-08-04",
+	"compatibility_flags": [
+		"nodejs_compat"
+	],
+	"vars": {
+		"APP_URL": "https://g-finance.mateussfer09.workers.dev"
+	},
+	"assets": {
+		"directory": "./dist",
+		"binding": "ASSETS",
+		"not_found_handling": "single-page-application",
+		"run_worker_first": [
+			"/api/*"
+		]
+	},
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "g-finance",
+			"database_id": "684b244b-0052-4d19-9b99-1dc4038fef72",
+			"migrations_dir": "migrations"
+		},
+		{
+			"binding": "g_finance",
+			"database_name": "g-finance",
+			"database_id": "684b244b-0052-4d19-9b99-1dc4038fef72",
+			"remote": true
+		}
+	]
+}
