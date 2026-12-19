@@ -1,0 +1,22 @@
+.mobile-menu-trigger,.mobile-menu-close,.mobile-menu-backdrop{display:none}
+@media(max-width:700px){
+ .sidebar,.sidebar-expanded .sidebar{position:fixed;inset:0 auto 0 0;width:min(300px,calc(100vw - 56px));height:100dvh;min-height:0;padding:0 0 env(safe-area-inset-bottom);border:0;border-right:1px solid #ffffff12;background:#0c0c0c;display:flex;align-items:stretch;flex-direction:column;justify-content:flex-start;overflow-x:hidden;overflow-y:auto;z-index:40;visibility:hidden;transform:translateX(-100%);transition:transform 220ms ease-out}
+ .sidebar.mobile-menu-open,.sidebar-expanded .sidebar.mobile-menu-open{visibility:visible;transform:translateX(0)}
+ .sidebar .sidebar-header,.sidebar-expanded .sidebar-header{display:flex;width:100%;min-height:80px;padding:0 16px 0 20px;justify-content:flex-start;gap:12px}
+ .sidebar .sidebar-brand,.sidebar-expanded .sidebar-brand{display:block}
+ .mobile-menu-close{display:grid;place-items:center;flex:none;width:44px;height:44px;margin-left:auto;border:0;border-radius:10px;background:transparent;color:#bbb}
+ .mobile-menu-close:hover,.mobile-menu-trigger:hover{background:#ffffff0c;color:#fff}
+ .sidebar .side-divider,.sidebar-expanded .side-divider{display:block;width:calc(100% - 40px);margin:0 20px 20px}
+ .sidebar .side-nav,.sidebar-expanded .sidebar .side-nav{display:flex;align-items:stretch;flex-direction:column;justify-content:flex-start;width:100%;min-width:0;max-width:none;padding:0 12px 20px;gap:6px}
+ .sidebar .side-link,.sidebar-expanded .sidebar .side-link{width:100%;min-width:0;min-height:44px;height:44px;flex:0 0 44px;display:flex;flex-direction:row;justify-content:flex-start;gap:12px;padding:0 14px;border-radius:10px}
+ .sidebar .nav-label,.sidebar-expanded .sidebar .nav-label{position:static;transform:none;opacity:1;padding:0;border:0;background:none;color:inherit;font-size:13px;font-weight:600;letter-spacing:0}
+ .sidebar .side-link.side-current,.sidebar-expanded .sidebar .side-link.side-current{background:#ffffff0a;color:#fff}
+ .sidebar .side-current:before,.sidebar-expanded .sidebar .side-current:before{left:-12px;top:50%;transform:translateY(-50%);width:3px;height:20px}
+ .sidebar .sidebar-toggle{display:none}
+ .mobile-menu-trigger{display:grid;place-items:center;flex:none;width:44px;height:44px;margin-left:-10px;border:0;border-radius:10px;background:transparent;color:#f5f5f5}
+ .mobile-menu-backdrop{display:block;position:fixed;inset:0;background:#000a;z-index:39}
+ .topbar{justify-content:flex-start;gap:8px}
+ .breadcrumb{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ .main-content,.sidebar-expanded .main-content{margin-left:0;width:100%;padding-bottom:0}
+}
+@media(prefers-reduced-motion:reduce){.sidebar,.sidebar-expanded .sidebar{transition:none}}

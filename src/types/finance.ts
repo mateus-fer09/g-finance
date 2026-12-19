@@ -1,0 +1,14 @@
+export type IncomeSource = 'Salário' | 'Freelance' | 'Retorno de investimentos' | '13º salário'
+export type Entry = { id: string; date: string; cents: number } & ({ type: 'income'; source: IncomeSource } | { type: 'expense'; title: string; description: string; category?: string; billId?: string; occurrenceMonth?: string; invoiceId?: string })
+export type BillOverride = { title?: string; cents?: number; dueDate?: string; deleted?: boolean }
+export type Bill = { id: string; title: string; kind: 'fixed' | 'single' | 'installments'; cents: number; firstDate: string; count: number; endMonth?: string; overrides: Record<string, BillOverride>; payments: Record<string, { entryId: string; date: string; cents: number; method?: 'card' }> }
+export type Destination = 'reserve' | 'savings'
+export type Transfer = { id: string; destination: Destination; kind: 'deposit' | 'withdrawal'; date: string; cents: number; incomeId?: string; profileName?: string }
+export type CreditCard = { id: string; name: string; limitCents: number; closingDay: number; dueDay: number }
+export type CardInstallment = { cycle: string; closeDate: string; dueDate: string; cents: number }
+export type CardPurchase = { id: string; cardId: string; title: string; description: string; category?: string; date: string; cents: number; installments: CardInstallment[]; billId?: string; occurrenceMonth?: string }
+export type InvoicePayment = { id: string; cardId: string; cycle: string; date: string; entryId: string; cents: number }
+export type Goal = { id: string; name: string; targetCents: number }
+export type GoalTransfer = { id: string; goalId: string; kind: 'deposit' | 'withdrawal'; date: string; cents: number }
+export type FinanceData = { entries: Entry[]; bills: Bill[]; transfers: Transfer[]; cards: CreditCard[]; cardPurchases: CardPurchase[]; invoicePayments: InvoicePayment[]; goals: Goal[]; goalTransfers: GoalTransfer[]; customExpenseCategories?: string[] }
+export type Occurrence = { bill: Bill; month: string; title: string; cents: number; dueDate: string; index: number; payment?: Bill['payments'][string] }

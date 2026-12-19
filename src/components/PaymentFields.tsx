@@ -1,0 +1,6 @@
+import { CustomSelect } from './CustomSelect'
+import type { CreditCard } from '../types/finance'
+import type { PaymentChoice } from '../types/payment'
+export function PaymentFields({ value, onChange, cards, allowInstallments = true }: { value: PaymentChoice; onChange: (value: PaymentChoice) => void; cards: CreditCard[]; allowInstallments?: boolean }) {
+ return <><CustomSelect label="Forma de pagamento" value={value.method} onChange={method => onChange({ ...value, method: method as PaymentChoice['method'] })} options={[{ value: 'balance', label: 'Saldo disponível' }, { value: 'card', label: 'Cartão de crédito' }]}/>{value.method === 'card' && <><CustomSelect label="Cartão" value={value.cardId} onChange={cardId => onChange({ ...value, cardId })} placeholder="Selecione um cartão" options={cards.map(card => ({ value: card.id, label: card.name }))}/>{cards.length === 0 && <p className="bill-form-note">Cadastre um cartão para usá-lo aqui.</p>}{allowInstallments ? <label>Parcelas<input type="number" min="1" max="360" step="1" value={value.installments} onChange={e => onChange({ ...value, installments: e.target.value })}/></label> : <p className="bill-form-note">Uma conta já parcelada só pode ser lançada à vista no cartão.</p>}</>}</>
+}

@@ -1,0 +1,32 @@
+import { AlertProvider } from './components/AlertProvider'
+import './styles/app.css'
+import { AppLayout } from './components/AppLayout'
+import { EntryModals } from './components/EntryModals'
+import { useAppController } from './hooks/useAppController'
+import { DashboardPage } from './pages/DashboardPage'
+import { IncomePage } from './pages/IncomePage'
+import { MovementsPage } from './pages/MovementsPage'
+import BillsPage from './pages/BillsPage'
+import CardsPage from './pages/CardsPage'
+import GoalsPage from './pages/GoalsPage'
+import ReportsPage from './pages/ReportsPage'
+import DistributionPage from './pages/DistributionPage'
+import { SavingsManager } from './pages/SavingsPage'
+
+function AppContent() {
+  const app = useAppController()
+  return <AppLayout app={app}>
+    {app.screen === 'dashboard' && <DashboardPage app={app}/>}
+    {app.screen === 'receitas' && <IncomePage app={app}/>}
+    {app.screen === 'movimentacoes' && <MovementsPage app={app}/>}
+    {app.screen === 'cartoes' && <CardsPage data={app.finance} onChange={app.saveFinance}/>}
+    {app.screen === 'relatorios' && <ReportsPage data={app.finance}/>}
+    {app.screen === 'metas' && <GoalsPage data={app.finance} month={app.month} onChange={app.saveFinance}/>}
+    {app.screen === 'contas' && <BillsPage data={app.finance} month={app.month} onChange={app.saveFinance}/>}
+    {app.screen === 'distribuicoes' && <DistributionPage settings={app.distributionSettings} onChange={app.saveDistributions}/>}
+    {(app.screen === 'reserva' || app.screen === 'poupanca') && <SavingsManager key={app.screen} destination={app.screen === 'reserva' ? 'reserve' : 'savings'} month={app.month} data={app.finance} onChange={app.saveFinance}/>}
+    <EntryModals app={app}/>
+  </AppLayout>
+}
+
+export default function App() { return <AlertProvider><AppContent/></AlertProvider> }
