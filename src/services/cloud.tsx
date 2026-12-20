@@ -6,6 +6,7 @@ import { defaultSettings, validProfile } from '../utils/distributions'
 import { isEntry, isBill, isTransfer } from '../utils/finance'
 import { isCard, isGoal, isGoalTransfer, isInvoicePayment, isPurchase } from '../utils/cardsGoalsValidation'
 import brandLogo from '../assets/logo/glorion.svg'
+import { LoadingScreen } from '../components/LoadingScreen'
 import '../styles/auth.css'
 
 type Kind = 'finance' | 'distributions'
@@ -64,19 +65,20 @@ function Workspace({ children, signOut, user }: { children: ReactNode; signOut: 
       const result = await response.json() as { revision: number }; revisions.current[kind] = result.revision
     }).catch(e => { blocked.current = true; setError(e instanceof Error ? e.message : 'Falha ao salvar.') }).finally(() => { pendingCount.current--; setPending(pendingCount.current > 0) })
   }, [])
-  if (!data) return <main className="auth-page"><div className="auth-card"><p role="status">{error || 'Carregando seus dados…'}</p>{error && <button onClick={() => window.location.reload()}>Tentar novamente</button>}<button onClick={() => void signOut().catch(() => setError('Não foi possível sair. Tente novamente.'))}>Sair</button></div></main>
+  if (!data) return <LoadingScreen error={error} onRetry={() => window.location.reload()} onSignOut={() => void signOut().catch(() => setError('Não foi possível sair. Tente novamente.'))}/>
   return <Context.Provider value={{ ...data, user, save, error, pending, signOut }}>{children}</Context.Provider>
 }
 
 export function CloudProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null)
   const [checkingSession, setCheckingSession] = useState(true)
+  const [sessionError, setSessionError] = useState('')
   const [loading, setLoading] = useState(false)
   const [mode, setMode] = useState<'login' | 'signup'>('login')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
-  useEffect(() => { let active = true; fetch('/api/auth/get-session', { cache: 'no-store' }).then(async response => { if (!response.ok) throw new Error(); const result = await response.json(); if (active) setUser(result?.user ?? null) }).catch(() => { if (active) setError('Não foi possível conectar ao servidor. Tente novamente.') }).finally(() => { if (active) setCheckingSession(false) }); return () => { active = false } }, [])
+  useEffect(() => { let active = true; fetch('/api/auth/get-session', { cache: 'no-store' }).then(async response => { if (!response.ok) throw new Error(); const result = await response.json(); if (active) setUser(result?.user ?? null) }).catch(() => { if (active) setSessionError('Não foi possível verificar sua sessão. Tente novamente.') }).finally(() => { if (active) setCheckingSession(false) }); return () => { active = false } }, [])
   async function submit(event: FormEvent) {
     event.preventDefault(); setLoading(true); setError('')
     try {
@@ -86,7 +88,7 @@ export function CloudProvider({ children }: { children: ReactNode }) {
     } catch (e) { setError(e instanceof Error ? e.message : 'Falha de conexão.') } finally { setLoading(false) }
   }
   async function signOut() { const response = await fetch('/api/auth/sign-out', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }); if (!response.ok) throw new Error('Não foi possível sair. Tente novamente.'); setUser(null); setError('') }
-  if (checkingSession) return <main className="auth-page"><div className="auth-card auth-loading"><AuthBrand/><p role="status">Carregando seus dados…</p></div></main>
+  if (checkingSession || sessionError) return <LoadingScreen error={sessionError} onRetry={() => window.location.reload()}/>
   if (user) return <Workspace key={user.id} user={user} signOut={signOut}>{children}</Workspace>
   return <main className="auth-page">
     <div className="auth-shell">

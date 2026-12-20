@@ -17,7 +17,7 @@ import SettingsPage from './pages/SettingsPage'
 
 function AppContent() {
   const app = useAppController()
-  return <AppLayout app={app}>
+  return <AppLayout app={app}><div className="loaded-content">
     {app.screen === 'dashboard' && <DashboardPage app={app}/>}
     {app.screen === 'receitas' && <IncomePage app={app}/>}
     {app.screen === 'movimentacoes' && <MovementsPage app={app}/>}
@@ -29,7 +29,7 @@ function AppContent() {
     {app.screen === 'configuracoes' && <SettingsPage/>}
     {(app.screen === 'reserva' || app.screen === 'poupanca') && <SavingsManager key={app.screen} destination={app.screen === 'reserva' ? 'reserve' : 'savings'} month={app.month} data={app.finance} onChange={app.saveFinance}/>}
     <EntryModals app={app}/>
-  </AppLayout>
+  </div></AppLayout>
 }
 
 export default function App() { return <CloudProvider><AlertProvider><AppContent/></AlertProvider></CloudProvider> }
