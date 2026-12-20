@@ -12,7 +12,7 @@ import '../styles/auth.css'
 type Kind = 'finance' | 'distributions'
 type User = { id: string; email: string; name?: string | null; image?: string | null }
 type Snapshot<T> = { data: T | null; revision: number }
-type Cloud = { user: User; finance: FinanceData; distributions: DistributionSettings; save: (kind: Kind, data: FinanceData | DistributionSettings) => void; error: string; pending: boolean; signOut: () => Promise<void> }
+type Cloud = { user: User; finance: FinanceData; distributions: DistributionSettings; save: (kind: Kind, data: FinanceData | DistributionSettings) => void; error: string; pending: boolean; financeRevision: () => number; signOut: () => Promise<void> }
 const Context = createContext<Cloud | null>(null)
 const emptyFinance: FinanceData = { entries: [], bills: [], transfers: [], cards: [], cardPurchases: [], invoicePayments: [], goals: [], goalTransfers: [] }
 
@@ -66,7 +66,7 @@ function Workspace({ children, signOut, user }: { children: ReactNode; signOut: 
     }).catch(e => { blocked.current = true; setError(e instanceof Error ? e.message : 'Falha ao salvar.') }).finally(() => { pendingCount.current--; setPending(pendingCount.current > 0) })
   }, [])
   if (!data) return <LoadingScreen error={error} onRetry={() => window.location.reload()} onSignOut={() => void signOut().catch(() => setError('Não foi possível sair. Tente novamente.'))}/>
-  return <Context.Provider value={{ ...data, user, save, error, pending, signOut }}>{children}</Context.Provider>
+  return <Context.Provider value={{ ...data, user, save, error, pending, financeRevision: () => revisions.current.finance, signOut }}>{children}</Context.Provider>
 }
 
 export function CloudProvider({ children }: { children: ReactNode }) {

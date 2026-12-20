@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { ProfileAvatar } from '../components/ProfileAvatar'
 import { useCloud } from '../services/cloud'
 import '../styles/settings.css'
+import { GeminiSettings } from '../components/GeminiSettings'
+import '../styles/chat.css'
 
 export default function SettingsPage() {
   const { user, pending, error, signOut } = useCloud()
@@ -15,6 +17,7 @@ export default function SettingsPage() {
   }
 
   return <section className="settings-page" aria-label="Configurações da conta">
+    <GeminiSettings/>
     <div className="settings-card panel">
       <div className="settings-card-heading"><div><span className="settings-kicker">SUA CONTA</span><h2>Perfil</h2><p>Informações da conta conectada.</p></div></div>
       <div className="settings-profile"><ProfileAvatar email={user.email} image={user.image} large/><div className="settings-identity"><span>E-MAIL</span><strong>{user.email}</strong></div></div>

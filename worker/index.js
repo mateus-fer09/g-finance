@@ -1,10 +1,20 @@
 import { betterAuth } from 'better-auth'
+import { handleAI } from './ai.js'
+
+export function allowedAppOrigin(requestUrl, appUrl) {
+  const actual = new URL(requestUrl)
+  const configured = new URL(appUrl)
+  if (actual.origin === configured.origin) return true
+  const localHosts = new Set(['localhost', '127.0.0.1'])
+  return actual.protocol === 'http:' && configured.protocol === 'http:' &&
+    localHosts.has(actual.hostname) && localHosts.has(configured.hostname) && actual.port === configured.port
+}
 
 function makeAuth(env, origin) {
   return betterAuth({
     database: env.DB,
     secret: env.BETTER_AUTH_SECRET,
-    baseURL: env.APP_URL,
+    baseURL: origin,
     emailAndPassword: { enabled: true, minPasswordLength: 12, maxPasswordLength: 128 },
     advanced: { ipAddress: { ipAddressHeaders: ['cf-connecting-ip'] }, useSecureCookies: origin.startsWith('https:') },
     rateLimit: { enabled: true, storage: 'database', window: 60, max: 20, customRules: { '/sign-in/email': { window: 60, max: 5 }, '/sign-up/email': { window: 3600, max: 5 } } },
@@ -16,12 +26,13 @@ export default {
     const url = new URL(request.url)
     if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(request)
     if (!env.BETTER_AUTH_SECRET || !env.APP_URL) return Response.json({ error: 'Servidor não configurado' }, { status: 503 })
-    if (url.origin !== new URL(env.APP_URL).origin) return Response.json({ error: 'Domínio inválido' }, { status: 403 })
+    if (!allowedAppOrigin(url.href, env.APP_URL)) return Response.json({ error: 'Domínio inválido' }, { status: 403 })
     const auth = makeAuth(env, url.origin)
     if (url.pathname.startsWith('/api/auth/')) return auth.handler(request)
-    if (url.pathname !== '/api/data') return new Response('Não encontrado', { status: 404 })
     const session = await auth.api.getSession({ headers: request.headers })
     if (!session) return Response.json({ error: 'Sessão necessária' }, { status: 401 })
+    if (url.pathname.startsWith('/api/ai/')) return handleAI(request, env, session.user.id)
+    if (url.pathname !== '/api/data') return new Response('Não encontrado', { status: 404 })
     const kind = url.searchParams.get('kind')
     if (!['finance', 'distributions'].includes(kind)) return new Response('Tipo inválido', { status: 400 })
     if (request.method === 'GET') {

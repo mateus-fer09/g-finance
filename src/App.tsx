@@ -14,6 +14,7 @@ import DistributionPage from './pages/DistributionPage'
 import { SavingsManager } from './pages/SavingsPage'
 import { CloudProvider } from './services/cloud'
 import SettingsPage from './pages/SettingsPage'
+import ChatPage from './pages/ChatPage'
 
 function AppContent() {
   const app = useAppController()
@@ -27,6 +28,7 @@ function AppContent() {
     {app.screen === 'contas' && <BillsPage data={app.finance} month={app.month} onChange={app.saveFinance}/>}
     {app.screen === 'distribuicoes' && <DistributionPage settings={app.distributionSettings} onChange={app.saveDistributions}/>}
     {app.screen === 'configuracoes' && <SettingsPage/>}
+    {app.screen === 'chat' && <ChatPage onSettings={() => app.navigate('configuracoes')}/>}
     {(app.screen === 'reserva' || app.screen === 'poupanca') && <SavingsManager key={app.screen} destination={app.screen === 'reserva' ? 'reserve' : 'savings'} month={app.month} data={app.finance} onChange={app.saveFinance}/>}
     <EntryModals app={app}/>
   </div></AppLayout>

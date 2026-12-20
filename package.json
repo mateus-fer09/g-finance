@@ -14,7 +14,10 @@
     "reset-password": "node scripts/reset-password.mjs"
   },
   "dependencies": {
+    "@google/genai": "^3.12.0",
     "better-auth": "^1.7.31",
+    "dompurify": "^3.5.2",
+    "marked": "^18.4.2",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
