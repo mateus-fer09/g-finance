@@ -5,14 +5,19 @@ import type { DistributionSettings } from '../types/distributions'
 import { defaultSettings, validProfile } from '../utils/distributions'
 import { isEntry, isBill, isTransfer } from '../utils/finance'
 import { isCard, isGoal, isGoalTransfer, isInvoicePayment, isPurchase } from '../utils/cardsGoalsValidation'
+import brandLogo from '../assets/logo/glorion.svg'
 import '../styles/auth.css'
 
 type Kind = 'finance' | 'distributions'
-type User = { id: string; email: string }
+type User = { id: string; email: string; name?: string | null; image?: string | null }
 type Snapshot<T> = { data: T | null; revision: number }
-type Cloud = { finance: FinanceData; distributions: DistributionSettings; save: (kind: Kind, data: FinanceData | DistributionSettings) => void; error: string; pending: boolean; signOut: () => Promise<void> }
+type Cloud = { user: User; finance: FinanceData; distributions: DistributionSettings; save: (kind: Kind, data: FinanceData | DistributionSettings) => void; error: string; pending: boolean; signOut: () => Promise<void> }
 const Context = createContext<Cloud | null>(null)
 const emptyFinance: FinanceData = { entries: [], bills: [], transfers: [], cards: [], cardPurchases: [], invoicePayments: [], goals: [], goalTransfers: [] }
+
+function AuthBrand() {
+  return <div className="auth-brand"><span className="auth-brand-mark"><img src={brandLogo} alt="" /></span><span>G Finance<small>Seu espaço financeiro</small></span></div>
+}
 
 function validFinance(data: FinanceData) {
   return data && Array.isArray(data.entries) && data.entries.every(isEntry) && Array.isArray(data.bills) && data.bills.every(isBill) && Array.isArray(data.transfers) && data.transfers.every(isTransfer) && Array.isArray(data.cards) && data.cards.every(isCard) && Array.isArray(data.cardPurchases) && data.cardPurchases.every(isPurchase) && Array.isArray(data.invoicePayments) && data.invoicePayments.every(isInvoicePayment) && Array.isArray(data.goals) && data.goals.every(isGoal) && Array.isArray(data.goalTransfers) && data.goalTransfers.every(isGoalTransfer) && (data.customExpenseCategories === undefined || (Array.isArray(data.customExpenseCategories) && data.customExpenseCategories.every(c => typeof c === 'string' && !!c.trim() && c.length <= 60)))
@@ -30,7 +35,7 @@ async function getSnapshot<T>(kind: Kind): Promise<Snapshot<T>> {
 // eslint-disable-next-line react-refresh/only-export-components
 export function useCloud() { const value = useContext(Context); if (!value) throw new Error('CloudProvider ausente'); return value }
 
-function Workspace({ children, signOut }: { children: ReactNode; signOut: () => Promise<void> }) {
+function Workspace({ children, signOut, user }: { children: ReactNode; signOut: () => Promise<void>; user: User }) {
   const [data, setData] = useState<{ finance: FinanceData; distributions: DistributionSettings } | null>(null)
   const [error, setError] = useState('')
   const [pending, setPending] = useState(false)
@@ -59,18 +64,19 @@ function Workspace({ children, signOut }: { children: ReactNode; signOut: () => 
       const result = await response.json() as { revision: number }; revisions.current[kind] = result.revision
     }).catch(e => { blocked.current = true; setError(e instanceof Error ? e.message : 'Falha ao salvar.') }).finally(() => { pendingCount.current--; setPending(pendingCount.current > 0) })
   }, [])
-  if (!data) return <main className="auth-page"><div className="auth-card"><p role="status">{error || 'Carregando seus dados…'}</p>{error && <button onClick={() => window.location.reload()}>Tentar novamente</button>}<button onClick={() => void signOut()}>Sair</button></div></main>
-  return <Context.Provider value={{ ...data, save, error, pending, signOut }}>{children}</Context.Provider>
+  if (!data) return <main className="auth-page"><div className="auth-card"><p role="status">{error || 'Carregando seus dados…'}</p>{error && <button onClick={() => window.location.reload()}>Tentar novamente</button>}<button onClick={() => void signOut().catch(() => setError('Não foi possível sair. Tente novamente.'))}>Sair</button></div></main>
+  return <Context.Provider value={{ ...data, user, save, error, pending, signOut }}>{children}</Context.Provider>
 }
 
 export function CloudProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null)
-  const [loading, setLoading] = useState(true)
+  const [checkingSession, setCheckingSession] = useState(true)
+  const [loading, setLoading] = useState(false)
   const [mode, setMode] = useState<'login' | 'signup'>('login')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
-  useEffect(() => { let active = true; fetch('/api/auth/get-session', { cache: 'no-store' }).then(async response => { if (!response.ok) throw new Error(); const result = await response.json(); if (active) setUser(result?.user ?? null) }).catch(() => { if (active) setError('Não foi possível conectar ao servidor. Tente novamente.') }).finally(() => { if (active) setLoading(false) }); return () => { active = false } }, [])
+  useEffect(() => { let active = true; fetch('/api/auth/get-session', { cache: 'no-store' }).then(async response => { if (!response.ok) throw new Error(); const result = await response.json(); if (active) setUser(result?.user ?? null) }).catch(() => { if (active) setError('Não foi possível conectar ao servidor. Tente novamente.') }).finally(() => { if (active) setCheckingSession(false) }); return () => { active = false } }, [])
   async function submit(event: FormEvent) {
     event.preventDefault(); setLoading(true); setError('')
     try {
@@ -79,7 +85,28 @@ export function CloudProvider({ children }: { children: ReactNode }) {
       const result = await response.json(); setUser(result.user); setPassword('')
     } catch (e) { setError(e instanceof Error ? e.message : 'Falha de conexão.') } finally { setLoading(false) }
   }
-  async function signOut() { const response = await fetch('/api/auth/sign-out', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }); if (response.ok) { setUser(null); setError('') } else setError('Não foi possível sair. Tente novamente.') }
-  if (user) return <Workspace key={user.id} signOut={signOut}>{children}</Workspace>
-  return <main className="auth-page"><form className="auth-card" onSubmit={submit}><div className="auth-brand">G FINANCE</div><h1>{mode === 'login' ? 'Bem-vindo de volta' : 'Crie sua conta'}</h1><p>Seu espaço para organizar suas finanças.</p><label>E-mail<input type="email" value={email} onChange={e => setEmail(e.target.value)} autoComplete="email" required maxLength={254}/></label><label>Senha<input type="password" value={password} onChange={e => setPassword(e.target.value)} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} minLength={12} maxLength={128} required/></label>{mode === 'signup' && <small>Use pelo menos 12 caracteres. A recuperação de senha é feita pelo responsável pelo sistema.</small>}{error && <p className="auth-error" role="alert">{error}</p>}<button type="submit" disabled={loading}>{loading ? 'Aguarde…' : mode === 'login' ? 'Entrar' : 'Criar conta'}</button><button className="auth-switch" type="button" onClick={() => { setMode(mode === 'login' ? 'signup' : 'login'); setError('') }}>{mode === 'login' ? 'Criar uma conta' : 'Já tenho uma conta'}</button></form></main>
+  async function signOut() { const response = await fetch('/api/auth/sign-out', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }); if (!response.ok) throw new Error('Não foi possível sair. Tente novamente.'); setUser(null); setError('') }
+  if (checkingSession) return <main className="auth-page"><div className="auth-card auth-loading"><AuthBrand/><p role="status">Carregando seus dados…</p></div></main>
+  if (user) return <Workspace key={user.id} user={user} signOut={signOut}>{children}</Workspace>
+  return <main className="auth-page">
+    <div className="auth-shell">
+      <AuthBrand/>
+      <form className="auth-card" onSubmit={submit}>
+        <div className="auth-heading">
+          <span className="auth-eyebrow"><span aria-hidden="true"/> SEU ESPAÇO FINANCEIRO</span>
+          <h1>{mode === 'login' ? 'Bem-vindo de volta.' : 'Crie sua conta.'}</h1>
+          <p>{mode === 'login' ? 'Entre para acompanhar suas finanças com clareza.' : 'Comece a organizar suas finanças em um só lugar.'}</p>
+        </div>
+        <div className="auth-fields">
+          <label>E-mail<input type="email" value={email} onChange={e => setEmail(e.target.value)} autoComplete="email" placeholder="seu@email.com" required maxLength={254}/></label>
+          <label>Senha<input type="password" value={password} onChange={e => setPassword(e.target.value)} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} placeholder={mode === 'login' ? 'Digite sua senha' : 'Mínimo de 12 caracteres'} minLength={12} maxLength={128} required/></label>
+          {mode === 'signup' && <small>A recuperação de senha é feita pelo responsável pelo sistema.</small>}
+        </div>
+        {error && <p className="auth-error" role="alert">{error}</p>}
+        <button className="auth-submit" type="submit" disabled={loading}>{loading ? 'Aguarde…' : mode === 'login' ? 'Entrar' : 'Criar conta'}<span aria-hidden="true">→</span></button>
+        <div className="auth-switch-row"><span>{mode === 'login' ? 'Ainda não tem uma conta?' : 'Já tem uma conta?'}</span><button className="auth-switch" type="button" onClick={() => { setMode(mode === 'login' ? 'signup' : 'login'); setError('') }}>{mode === 'login' ? 'Criar conta' : 'Fazer login'}</button></div>
+      </form>
+      <p className="auth-footer">Um passo de cada vez, mais perto dos seus objetivos.</p>
+    </div>
+  </main>
 }

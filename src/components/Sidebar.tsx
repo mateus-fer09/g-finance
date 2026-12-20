@@ -4,7 +4,7 @@ import type { AppController } from '../hooks/useAppController'
 import type { Screen } from '../types/app'
 import { Icon } from './Icon'
 import type { IconName } from './Icon'
-const titles: Record<Screen, string> = { dashboard: 'Dashboard', receitas: 'Receitas', movimentacoes: 'Movimentações', distribuicoes: 'Distribuições', contas: 'Contas a pagar', reserva: 'Reserva', poupanca: 'Poupança', cartoes: 'Cartões', metas: 'Metas', relatorios: 'Relatórios' }
+const titles: Record<Screen, string> = { dashboard: 'Dashboard', receitas: 'Receitas', movimentacoes: 'Movimentações', distribuicoes: 'Distribuições', contas: 'Contas a pagar', reserva: 'Reserva', poupanca: 'Poupança', cartoes: 'Cartões', metas: 'Metas', relatorios: 'Relatórios', configuracoes: 'Configurações' }
 export function Sidebar({ app, isMobile, mobileOpen, onMobileClose }: { app: AppController; isMobile: boolean; mobileOpen: boolean; onMobileClose: () => void }) {
  const { screen, sidebarExpanded, setSidebarExpanded, navigate } = app
  const sidebarRef = useRef<HTMLElement>(null)

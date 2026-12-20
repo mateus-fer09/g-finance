@@ -13,6 +13,7 @@ import ReportsPage from './pages/ReportsPage'
 import DistributionPage from './pages/DistributionPage'
 import { SavingsManager } from './pages/SavingsPage'
 import { CloudProvider } from './services/cloud'
+import SettingsPage from './pages/SettingsPage'
 
 function AppContent() {
   const app = useAppController()
@@ -25,6 +26,7 @@ function AppContent() {
     {app.screen === 'metas' && <GoalsPage data={app.finance} month={app.month} onChange={app.saveFinance}/>}
     {app.screen === 'contas' && <BillsPage data={app.finance} month={app.month} onChange={app.saveFinance}/>}
     {app.screen === 'distribuicoes' && <DistributionPage settings={app.distributionSettings} onChange={app.saveDistributions}/>}
+    {app.screen === 'configuracoes' && <SettingsPage/>}
     {(app.screen === 'reserva' || app.screen === 'poupanca') && <SavingsManager key={app.screen} destination={app.screen === 'reserva' ? 'reserve' : 'savings'} month={app.month} data={app.finance} onChange={app.saveFinance}/>}
     <EntryModals app={app}/>
   </AppLayout>
