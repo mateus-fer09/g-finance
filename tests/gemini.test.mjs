@@ -63,3 +63,40 @@ test('SDK envia ao endpoint Interactions as etapas e os resultados das funções
     assert.equal(JSON.parse(requests[1].input[3].result[0].text).totalCentavos, 1200)
   } finally { globalThis.fetch = originalFetch }
 })
+
+test('falha temporária em Interactions usa generateContent com o mesmo modelo', async () => {
+  const requests = []
+  const signedCall = { functionCall: { name: 'consultar_financas', args: { tipo: 'gastos', inicio: '2026-03-01', fim: '2026-03-31' } }, thoughtSignature: 'assinatura-opaca' }
+  const client = {
+    interactions: { create: async () => { throw Object.assign(new Error('indisponível'), { status: 503 }) } },
+    models: { generateContent: async params => {
+      requests.push(structuredClone(params))
+      return requests.length === 1
+        ? { candidates: [{ content: { role: 'model', parts: [signedCall] } }] }
+        : { candidates: [{ content: { role: 'model', parts: [{ text: 'Você gastou R$ 12,00.' }] } }] }
+    } },
+  }
+  const answer = await generateGeminiAnswer({ apiKey: 'test', history: [{ role: 'user', content: 'Quanto gastei?' }], query: () => ({ totalCentavos: 1200 }), client })
+  assert.equal(answer, 'Você gastou R$ 12,00.')
+  assert.equal(requests[0].model, 'gemini-3.8-flash')
+  assert.deepEqual(requests[1].contents[1].parts[0], signedCall)
+  assert.equal(requests[1].contents[2].parts[0].functionResponse.response.totalCentavos, 1200)
+})
+
+test('falhas de acesso não acionam uma segunda API', async () => {
+  let fallbackCalled = false
+  const client = {
+    interactions: { create: async () => { throw Object.assign(new Error('acesso negado'), { status: 403 }) } },
+    models: { generateContent: async () => { fallbackCalled = true } },
+  }
+  await assert.rejects(generateGeminiAnswer({ apiKey: 'test', history: [], query: () => ({}), client }), error => error.status === 403)
+  assert.equal(fallbackCalled, false)
+})
+
+test('preserva o código do erro quando os dois endpoints estão indisponíveis', async () => {
+  const client = {
+    interactions: { create: async () => { throw Object.assign(new Error('indisponível'), { status: 503 }) } },
+    models: { generateContent: async () => { throw Object.assign(new Error('indisponível'), { status: 502 }) } },
+  }
+  await assert.rejects(generateGeminiAnswer({ apiKey: 'test', history: [], query: () => ({}), client }), error => error.status === 502)
+})

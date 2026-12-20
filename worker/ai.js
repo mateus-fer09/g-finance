@@ -110,7 +110,7 @@ export async function handleAI(request, env, userId) {
     if (error?.status === 401 || error?.status === 403) return json({ error: 'O Gemini recusou o acesso. Verifique a chave, as restrições de API e o faturamento do projeto.' }, 502)
     if (error?.status === 404) return json({ error: 'O modelo gemini-3.8-flash não está disponível para esta chave ou projeto. Verifique o acesso no Google AI Studio.' }, 502)
     if (error?.status === 400) return json({ error: 'O Gemini não aceitou a solicitação. Confira a configuração da chave e tente novamente.' }, 502)
-    if (error?.status >= 500 && error?.status <= 599) return json({ error: 'O Gemini está temporariamente indisponível. Tente novamente em alguns instantes.' }, 502)
+    if (Number.isInteger(error?.status) && error.status >= 500 && error.status <= 599) return json({ error: `O Gemini retornou o código ${error.status}. O serviço pode estar temporariamente indisponível; tente novamente em alguns instantes.`, code: 'GEMINI_UPSTREAM_ERROR', upstreamStatus: error.status }, 502)
     if (typeof error?.message === 'string' && error.message.startsWith('gemini_')) return json({ error: 'O Gemini não concluiu uma resposta válida. Tente novamente.' }, 502)
     return json({ error: 'Não foi possível concluir a solicitação. Tente novamente.' }, 500)
   }
