@@ -72,19 +72,23 @@ export async function handleAI(request, env, userId) {
     const match = path.match(/^\/api\/ai\/conversations\/([0-9a-f-]{36})(?:\/(messages))?$/i)
     if (!match) return json({ error: 'Não encontrado.' }, 404)
     const id = match[1]
-    if (!await env.DB.prepare('SELECT id FROM ai_conversations WHERE id=? AND user_id=?').bind(id,userId).first()) return json({ error: 'Conversa não encontrada.' }, 404)
+    if (!(match[2] && method === 'POST') && !await env.DB.prepare('SELECT id FROM ai_conversations WHERE id=? AND user_id=?').bind(id,userId).first()) return json({ error: 'Conversa não encontrada.' }, 404)
     if (!match[2] && method === 'DELETE') { await env.DB.batch([env.DB.prepare('DELETE FROM ai_messages WHERE conversation_id=? AND user_id=?').bind(id,userId),env.DB.prepare('DELETE FROM ai_conversations WHERE id=? AND user_id=?').bind(id,userId)]); return json({ ok: true }) }
     if (match[2] && method === 'GET') { const rows = await env.DB.prepare('SELECT id,role,content,created_at FROM ai_messages WHERE conversation_id=? AND user_id=? ORDER BY created_at,id LIMIT 500').bind(id,userId).all(); return json({ messages: rows.results }) }
     if (match[2] && method === 'POST') {
       const requestStarted = performance.now()
       const body = await readBody(request)
       if (!body || typeof body.message !== 'string' || !body.message.trim() || body.message.length > 4000) return json({ error: 'Digite uma mensagem de até 4.000 caracteres.' }, 400)
-      const [cred, messageCount, row, previous] = await Promise.all([
+      const dbStarted = performance.now()
+      const [conversation, cred, messageCount, row, previous] = await Promise.all([
+        env.DB.prepare('SELECT id FROM ai_conversations WHERE id=? AND user_id=?').bind(id,userId).first(),
         env.DB.prepare('SELECT ciphertext,iv FROM ai_credentials WHERE user_id=?').bind(userId).first(),
         env.DB.prepare('SELECT COUNT(*) AS n FROM ai_messages WHERE user_id=? AND conversation_id=?').bind(userId,id).first(),
         env.DB.prepare("SELECT data,revision FROM user_data WHERE user_id=? AND kind='finance'").bind(userId).first(),
         env.DB.prepare('SELECT role,content FROM ai_messages WHERE conversation_id=? AND user_id=? ORDER BY created_at DESC,id DESC LIMIT 12').bind(id,userId).all(),
       ])
+      const dbDuration = performance.now() - dbStarted
+      if (!conversation) return json({ error: 'Conversa não encontrada.' }, 404)
       if (!cred) return json({ error: 'Configure sua chave Gemini nas configurações.' }, 400)
       if (messageCount.n >= 500) return json({ error: 'Esta conversa atingiu o limite de mensagens. Inicie uma nova conversa.' }, 400)
       const now = Date.now()
@@ -96,11 +100,15 @@ export async function handleAI(request, env, userId) {
       try { apiKey = await decrypt(cred,userId,env) } catch (error) { if (error?.message === 'missing_secret') throw error; throw new Error('key_decryption_failed') }
       const geminiStarted = performance.now()
       const finance = row ? JSON.parse(row.data) : {}
-      const answer = await generateGeminiAnswer({ apiKey, history, query: args => queryFinance(finance, args) })
+      let queryDuration = 0, queryCount = 0
+      const answer = await generateGeminiAnswer({ apiKey, history, query: args => {
+        const started = performance.now()
+        try { return queryFinance(finance, args) } finally { queryDuration += performance.now() - started; queryCount++ }
+      } })
       const geminiDuration = performance.now() - geminiStarted
       if (!answer) throw new Error('empty')
       await env.DB.batch([env.DB.prepare('INSERT INTO ai_messages VALUES (?,?,?,?,?,?)').bind(crypto.randomUUID(),id,userId,'user',body.message.trim(),now),env.DB.prepare('INSERT INTO ai_messages VALUES (?,?,?,?,?,?)').bind(crypto.randomUUID(),id,userId,'model',answer,now+1),env.DB.prepare("UPDATE ai_conversations SET title=CASE WHEN title='Nova conversa' THEN ? ELSE title END, updated_at=? WHERE id=? AND user_id=?").bind(body.message.trim().slice(0,60),now+1,id,userId)])
-      return json({ answer }, 200, { 'Server-Timing': `gemini;dur=${geminiDuration.toFixed(1)}, total;dur=${(performance.now() - requestStarted).toFixed(1)}` })
+      return json({ answer }, 200, { 'Server-Timing': `db;dur=${dbDuration.toFixed(1)}, finance;dur=${queryDuration.toFixed(1)};desc="${queryCount} consultas", gemini;dur=${geminiDuration.toFixed(1)}, total;dur=${(performance.now() - requestStarted).toFixed(1)}` })
     }
     return json({ error: 'Método não permitido.' }, 405)
   } catch (error) {
