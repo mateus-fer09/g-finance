@@ -43,10 +43,22 @@ export function queryFinance(data, args) {
   }
   return { registros: items, totalCentavos: items.reduce((s, x) => s + (Number.isSafeInteger(x.cents) ? x.cents : 0), 0) }
 }
-export async function handleAI(request, env, userId) {
+export async function handleAI(request, env, userId, authDuration) {
   const url = new URL(request.url), path = url.pathname, method = request.method
   if (!['GET', 'POST', 'PUT', 'DELETE'].includes(method)) return json({ error: 'Método não permitido.' }, 405)
   if (method !== 'GET' && request.headers.get('Origin') !== url.origin) return json({ error: 'Origem inválida.' }, 403)
+  let timing
+  function measured(data, status = 200) {
+    if (!timing) return json(data, status)
+    const { started, phases, metrics, traceId } = timing
+    phases.total = performance.now() - started
+    const entries = Object.entries(phases).map(([name, ms]) => `${name};dur=${ms.toFixed(1)}`)
+    for (const [i, round] of metrics.rounds.entries()) {
+      entries.push(`round_${i + 1};dur=${round.ms};desc="${round.endpoint}"`)
+    }
+    console.info({ event: 'ai_chat_timing', traceId, status, phases, ...metrics })
+    return json(data, status, { 'Server-Timing': entries.join(', '), 'X-AI-Trace-Id': traceId })
+  }
   try {
     if (path === '/api/ai/key') {
       if (method === 'GET') return json({ configured: !!(await env.DB.prepare('SELECT user_id FROM ai_credentials WHERE user_id = ?').bind(userId).first()) })
@@ -77,6 +89,9 @@ export async function handleAI(request, env, userId) {
     if (match[2] && method === 'GET') { const rows = await env.DB.prepare('SELECT id,role,content,created_at FROM ai_messages WHERE conversation_id=? AND user_id=? ORDER BY created_at,id LIMIT 500').bind(id,userId).all(); return json({ messages: rows.results }) }
     if (match[2] && method === 'POST') {
       const requestStarted = performance.now()
+      const phases = authDuration === undefined ? {} : { auth: authDuration }
+      const metrics = { attempts: [], rounds: [], financialQueries: 0 }
+      timing = { started: requestStarted, phases, metrics, traceId: crypto.randomUUID() }
       const body = await readBody(request)
       if (!body || typeof body.message !== 'string' || !body.message.trim() || body.message.length > 4000) return json({ error: 'Digite uma mensagem de até 4.000 caracteres.' }, 400)
       const dbStarted = performance.now()
@@ -87,40 +102,52 @@ export async function handleAI(request, env, userId) {
         env.DB.prepare("SELECT data,revision FROM user_data WHERE user_id=? AND kind='finance'").bind(userId).first(),
         env.DB.prepare('SELECT role,content FROM ai_messages WHERE conversation_id=? AND user_id=? ORDER BY created_at DESC,id DESC LIMIT 12').bind(id,userId).all(),
       ])
-      const dbDuration = performance.now() - dbStarted
+      phases.db = performance.now() - dbStarted
       if (!conversation) return json({ error: 'Conversa não encontrada.' }, 404)
       if (!cred) return json({ error: 'Configure sua chave Gemini nas configurações.' }, 400)
       if (messageCount.n >= 500) return json({ error: 'Esta conversa atingiu o limite de mensagens. Inicie uma nova conversa.' }, 400)
       const now = Date.now()
+      const quotaStarted = performance.now()
       const quota = await env.DB.prepare('INSERT INTO ai_rate_limit (user_id,window_start,count) VALUES (?,?,1) ON CONFLICT(user_id) DO UPDATE SET count=CASE WHEN window_start<=? THEN 1 ELSE count+1 END, window_start=CASE WHEN window_start<=? THEN excluded.window_start ELSE window_start END RETURNING count').bind(userId,now,now-60000,now-60000).first()
+      phases.quota = performance.now() - quotaStarted
       if (quota.count > 10) return json({ error: 'Muitas mensagens. Aguarde um minuto.' }, 429)
       if (!Number.isSafeInteger(body.financeRevision) || body.financeRevision !== (row?.revision ?? 0)) return json({ error: 'Os dados financeiros mudaram. Recarregue a página antes de consultar.' }, 409)
       const history = previous.results.reverse().concat({ role: 'user', content: body.message.trim() })
       let apiKey
       try { apiKey = await decrypt(cred,userId,env) } catch (error) { if (error?.message === 'missing_secret') throw error; throw new Error('key_decryption_failed') }
-      const geminiStarted = performance.now()
       const finance = row ? JSON.parse(row.data) : {}
-      let queryDuration = 0, queryCount = 0
-      const answer = await generateGeminiAnswer({ apiKey, history, query: args => {
-        const started = performance.now()
-        try { return queryFinance(finance, args) } finally { queryDuration += performance.now() - started; queryCount++ }
-      } })
-      const geminiDuration = performance.now() - geminiStarted
+      const geminiStarted = performance.now()
+      phases.finance = 0
+      let answer
+      try {
+        answer = await generateGeminiAnswer({ apiKey, history, metrics, query: args => {
+          const started = performance.now()
+          try { return queryFinance(finance, args) } finally {
+            phases.finance += performance.now() - started
+            metrics.financialQueries++
+          }
+        } })
+      } finally {
+        phases.gemini = performance.now() - geminiStarted
+      }
       if (!answer) throw new Error('empty')
+      const saveStarted = performance.now()
       await env.DB.batch([env.DB.prepare('INSERT INTO ai_messages VALUES (?,?,?,?,?,?)').bind(crypto.randomUUID(),id,userId,'user',body.message.trim(),now),env.DB.prepare('INSERT INTO ai_messages VALUES (?,?,?,?,?,?)').bind(crypto.randomUUID(),id,userId,'model',answer,now+1),env.DB.prepare("UPDATE ai_conversations SET title=CASE WHEN title='Nova conversa' THEN ? ELSE title END, updated_at=? WHERE id=? AND user_id=?").bind(body.message.trim().slice(0,60),now+1,id,userId)])
-      return json({ answer }, 200, { 'Server-Timing': `db;dur=${dbDuration.toFixed(1)}, finance;dur=${queryDuration.toFixed(1)};desc="${queryCount} consultas", gemini;dur=${geminiDuration.toFixed(1)}, total;dur=${(performance.now() - requestStarted).toFixed(1)}` })
+      phases.save = performance.now() - saveStarted
+      return measured({ answer })
     }
     return json({ error: 'Método não permitido.' }, 405)
   } catch (error) {
-    if (error?.message === 'missing_secret') return json({ error: 'O servidor ainda não configurou a proteção das chaves de IA.' }, 503)
-    if (error?.message === 'key_decryption_failed') return json({ error: 'Não foi possível acessar a chave Gemini salva. Verifique o segredo de criptografia do servidor ou cadastre a chave novamente.' }, 503)
-    if (error?.status === 429) return json({ error: 'O Gemini atingiu o limite de uso. Verifique a cota do seu projeto ou tente novamente mais tarde.' }, 429)
-    if (error?.status === 401 || error?.status === 403) return json({ error: 'O Gemini recusou o acesso. Verifique a chave, as restrições de API e o faturamento do projeto.' }, 502)
-    if (error?.status === 404) return json({ error: 'O modelo gemini-3.8-flash não está disponível para esta chave ou projeto. Verifique o acesso no Google AI Studio.' }, 502)
-    if (error?.status === 400) return json({ error: 'O Gemini não aceitou a solicitação. Confira a configuração da chave e tente novamente.' }, 502)
-    if (Number.isInteger(error?.status) && error.status >= 500 && error.status <= 599) return json({ error: `O Gemini retornou o código ${error.status}. O serviço pode estar temporariamente indisponível; tente novamente em alguns instantes.`, code: 'GEMINI_UPSTREAM_ERROR', upstreamStatus: error.status }, 502)
-    if (typeof error?.message === 'string' && error.message.startsWith('gemini_')) return json({ error: 'O Gemini não concluiu uma resposta válida. Tente novamente.' }, 502)
-    return json({ error: 'Não foi possível concluir a solicitação. Tente novamente.' }, 500)
+    if (error?.message === 'gemini_timeout') return measured({ error: 'O Gemini demorou para responder. Tente enviar a pergunta novamente.', code: 'GEMINI_TIMEOUT' }, 504)
+    if (error?.message === 'missing_secret') return measured({ error: 'O servidor ainda não configurou a proteção das chaves de IA.' }, 503)
+    if (error?.message === 'key_decryption_failed') return measured({ error: 'Não foi possível acessar a chave Gemini salva. Verifique o segredo de criptografia do servidor ou cadastre a chave novamente.' }, 503)
+    if (error?.status === 429) return measured({ error: 'O Gemini atingiu o limite de uso. Verifique a cota do seu projeto ou tente novamente mais tarde.' }, 429)
+    if (error?.status === 401 || error?.status === 403) return measured({ error: 'O Gemini recusou o acesso. Verifique a chave, as restrições de API e o faturamento do projeto.' }, 502)
+    if (error?.status === 404) return measured({ error: 'O modelo gemini-3.8-flash não está disponível para esta chave ou projeto. Verifique o acesso no Google AI Studio.' }, 502)
+    if (error?.status === 400) return measured({ error: 'O Gemini não aceitou a solicitação. Confira a configuração da chave e tente novamente.' }, 502)
+    if (Number.isInteger(error?.status) && error.status >= 500 && error.status <= 599) return measured({ error: `O Gemini retornou o código ${error.status}. O serviço pode estar temporariamente indisponível; tente novamente em alguns instantes.`, code: 'GEMINI_UPSTREAM_ERROR', upstreamStatus: error.status }, 502)
+    if (typeof error?.message === 'string' && error.message.startsWith('gemini_')) return measured({ error: 'O Gemini não concluiu uma resposta válida. Tente novamente.' }, 502)
+    return measured({ error: 'Não foi possível concluir a solicitação. Tente novamente.' }, 500)
   }
 }
 async function readBody(request) {

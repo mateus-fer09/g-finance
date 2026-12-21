@@ -100,3 +100,21 @@ test('preserva o código do erro quando os dois endpoints estão indisponíveis'
   }
   await assert.rejects(generateGeminiAnswer({ apiKey: 'test', history: [], query: () => ({}), client }), error => error.status === 502)
 })
+
+test('prazo total cancela o fetch em andamento sem acionar nova tentativa', async () => {
+  const originalFetch = globalThis.fetch
+  const metrics = { rounds: [], attempts: [] }
+  let cancelled = false
+  globalThis.fetch = async (_input, { signal }) => new Promise((_, reject) => {
+    signal.addEventListener('abort', () => {
+      cancelled = true
+      reject(signal.reason)
+    }, { once: true })
+  })
+  try {
+    await assert.rejects(generateGeminiAnswer({ apiKey: 'fake-key', history: [], query: () => ({}), metrics, timeoutMs: 80 }), /gemini_timeout/)
+    assert.equal(cancelled, true)
+    assert.equal(metrics.attempts.length, 1)
+    assert.deepEqual(metrics.rounds.map(round => round.endpoint), ['interactions'])
+  } finally { globalThis.fetch = originalFetch }
+})
